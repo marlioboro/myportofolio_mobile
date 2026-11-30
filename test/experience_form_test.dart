@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -53,7 +53,9 @@ void main() {
     testWidgets('Kartu Tambah Experience meminta login, lalu membuka form', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildTestApp(withLogin((_) async => http.Response('[]', 200))));
+      await tester.pumpWidget(
+        buildTestApp(withLogin((_) async => http.Response('[]', 200))),
+      );
       await tester.ensureVisible(find.text('Tambah Experience'));
       await tester.tap(find.text('Tambah Experience'));
       await tester.pumpAndSettle();
@@ -202,7 +204,10 @@ void main() {
       await fillValidForm(tester);
       await tapSave(tester);
 
-      expect(find.text('Sesi login habis. Silakan login lagi.'), findsOneWidget);
+      expect(
+        find.text('Sesi login habis. Silakan login lagi.'),
+        findsOneWidget,
+      );
       expect(find.text('Username'), findsWidgets);
     });
 
@@ -211,10 +216,8 @@ void main() {
     ) async {
       await pumpLoggedInForm(
         tester,
-        (_) async => http.Response(
-          '{"thumbnail": ["Enter a valid URL."]}',
-          400,
-        ),
+        (_) async =>
+            http.Response('{"thumbnail": ["Enter a valid URL."]}', 400),
       );
       await fillValidForm(tester);
       await tapSave(tester);

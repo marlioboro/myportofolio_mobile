@@ -26,34 +26,36 @@ void main() {
       expect(experiences.single.starCount, 3);
     });
 
-    test('createExperience mengirim token dan hanya field yang bisa ditulis',
-        () async {
-      http.Request? sent;
-      final api = fakeApi((request) async {
-        sent = request;
-        return http.Response(sampleExperienceJson, 201);
-      });
+    test(
+      'createExperience mengirim token dan hanya field yang bisa ditulis',
+      () async {
+        http.Request? sent;
+        final api = fakeApi((request) async {
+          sent = request;
+          return http.Response(sampleExperienceJson, 201);
+        });
 
-      await api.createExperience(
-        Experience(
-          title: 'Asdos PBP',
-          description: 'Membantu lab.',
-          category: 'part-time',
-          endedAt: DateTime.utc(2026, 12, 9),
-        ),
-        token: 'abc123',
-      );
+        await api.createExperience(
+          Experience(
+            title: 'Asdos PBP',
+            description: 'Membantu lab.',
+            category: 'part-time',
+            endedAt: DateTime.utc(2026, 12, 9),
+          ),
+          token: 'abc123',
+        );
 
-      expect(sent!.headers['Authorization'], 'Token abc123');
-      final body = jsonDecode(sent!.body) as Map<String, dynamic>;
-      expect(body, {
-        'title': 'Asdos PBP',
-        'description': 'Membantu lab.',
-        'category': 'part-time',
-        'thumbnail': '',
-        'ended_at': '2026-12-09T00:00:00.000Z',
-      });
-    });
+        expect(sent!.headers['Authorization'], 'Token abc123');
+        final body = jsonDecode(sent!.body) as Map<String, dynamic>;
+        expect(body, {
+          'title': 'Asdos PBP',
+          'description': 'Membantu lab.',
+          'category': 'part-time',
+          'thumbnail': '',
+          'ended_at': '2026-12-09T00:00:00.000Z',
+        });
+      },
+    );
 
     test('deleteExperience memanggil DELETE ke URL detail', () async {
       http.Request? sent;
