@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
@@ -7,8 +8,8 @@ import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:provider/provider.dart';
 
 /// Kartu tombol aksi di halaman utama. Warna latar diambil dari
-/// ItemHomepage.color. Tombol Tambah Proyek dan Tambah Experience membuka
-/// form masing-masing lewat Navigator.push().
+/// ItemHomepage.color. Lihat Experience membuka daftar publik, sedangkan
+/// Tambah Proyek dan Tambah Experience meminta login dulu sebelum membuka form.
 class ItemCard extends StatelessWidget {
   final ItemHomepage item;
 
@@ -52,7 +53,18 @@ class ItemCard extends StatelessWidget {
               ..showSnackBar(
                 const SnackBar(content: Text("Kamu sudah logout.")),
               );
+          } else if (item.name == "Lihat Experience") {
+            // Daftar experience publik, tidak perlu login.
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ExperienceListScreen(),
+              ),
+            );
           } else if (item.name == "Tambah Experience") {
+            // Menambah experience butuh token, jadi minta login dulu.
+            final loggedIn = await ensureLoggedIn(context);
+            if (!loggedIn || !context.mounted) return;
             Navigator.push(
               context,
               MaterialPageRoute(

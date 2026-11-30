@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/screens/project_list_screen.dart';
@@ -76,9 +77,20 @@ class LeftDrawer extends StatelessWidget {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.work_history_outlined),
+            title: const Text('Experiences'),
+            // Daftar experience publik, tidak perlu login.
+            onTap: () => _replaceWith(context, const ExperienceListScreen()),
+          ),
+          ListTile(
             leading: const Icon(Icons.work_outline),
             title: const Text('Add Experience'),
-            onTap: () => _replaceWith(context, const ExperienceFormPage()),
+            // Menambah experience butuh token, jadi minta login dulu.
+            onTap: () async {
+              final loggedIn = await ensureLoggedIn(context);
+              if (!loggedIn || !context.mounted) return;
+              _replaceWith(context, const ExperienceFormPage());
+            },
           ),
           const Divider(),
           if (isLoggedIn)
