@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/experience_validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
-/// Halaman form untuk menambah Experience.
+/// Halaman form untuk menambah Experience lewat `POST /api/v1/experiences/`.
 ///
-/// Field-nya mengikuti model `Experience` di Django. Data belum dikirim ke
-/// server; setelah lolos validasi, ringkasan isian ditampilkan di dialog.
+/// Field-nya mengikuti model `Experience` di Django. Pengiriman memakai token
+/// dari [AuthState]; kalau belum login, pengguna diminta login dulu.
 class ExperienceFormPage extends StatefulWidget {
-  const ExperienceFormPage({super.key});
+  const ExperienceFormPage({this.returnToCaller = false, super.key});
+
+  /// `true` kalau form dibuka dari daftar experience: setelah berhasil,
+  /// form ditutup dengan hasil `true` supaya daftar langsung disegarkan.
+  final bool returnToCaller;
 
   @override
   State<ExperienceFormPage> createState() => _ExperienceFormPageState();
@@ -26,6 +36,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   String _category = 'full-time';
   bool _isOngoing = true;
   DateTime? _endedAt;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -62,12 +73,78 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     });
   }
 
-  /// Menjalankan semua validator; dialog hanya muncul jika semuanya lolos.
-  void _save() {
+  void _resetForm() {
+    _formKey.currentState!.reset();
+    _titleController.clear();
+    _descriptionController.clear();
+    _thumbnailController.clear();
+    _endedAtController.clear();
+    setState(() {
+      _category = 'full-time';
+      _isOngoing = true;
+      _endedAt = null;
+    });
+  }
+
+  Experience _buildExperience() {
+    return Experience(
+      title: stripTags(_titleController.text),
+      description: stripTags(_descriptionController.text),
+      category: _category,
+      thumbnail: _thumbnailController.text.trim(),
+      // Dikirim dalam UTC supaya tanggalnya tidak bergeser di server.
+      endedAt: _isOngoing ? null : _endedAt?.toUtc(),
+    );
+  }
+
+  /// Validasi lokal dulu, pastikan login, lalu POST ke API.
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final thumbnail = _thumbnailController.text.trim();
-    showDialog<void>(
+    final loggedIn = await ensureLoggedIn(context);
+    if (!loggedIn || !mounted) return;
+
+    final auth = context.read<AuthState>();
+    final api = context.read<ApiClient>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final created = await api.createExperience(
+        _buildExperience(),
+        token: auth.token!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+      });
+      await _showSuccess(created);
+    } on ApiException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.userMessage)));
+      if (error.statusCode == 401) {
+        // Token sudah dicabut di server: hapus sesi lalu minta login ulang.
+        await auth.logout();
+        if (mounted) await ensureLoggedIn(context);
+      }
+    } on Exception {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Tidak bisa terhubung ke server.')),
+      );
+    } finally {
+      if (mounted && _isSubmitting) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showSuccess(Experience created) async {
+    final endedAt = created.endedAt;
+    final goToList = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
@@ -77,40 +154,54 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _SummaryRow(
-                  label: 'Judul',
-                  value: stripTags(_titleController.text),
-                ),
-                _SummaryRow(
-                  label: 'Deskripsi',
-                  value: stripTags(_descriptionController.text),
-                ),
+                _SummaryRow(label: 'Judul', value: created.title),
+                _SummaryRow(label: 'Deskripsi', value: created.description),
                 _SummaryRow(
                   label: 'Kategori',
-                  value: experienceCategories[_category]!,
+                  value:
+                      created.categoryDisplay ??
+                      experienceCategories[created.category] ??
+                      created.category,
                 ),
                 _SummaryRow(
                   label: 'Thumbnail',
-                  value: thumbnail.isEmpty ? '-' : thumbnail,
+                  value: created.thumbnail.isEmpty ? '-' : created.thumbnail,
                 ),
                 _SummaryRow(
                   label: 'Status',
-                  value: _isOngoing
+                  value: endedAt == null
                       ? 'Sedang berlangsung'
-                      : 'Selesai pada ${formatDate(_endedAt!)}',
+                      : 'Selesai pada ${formatDate(endedAt.toLocal())}',
                 ),
               ],
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Tutup'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Lihat Daftar'),
             ),
           ],
         );
       },
     );
+    if (!mounted) return;
+
+    if (widget.returnToCaller) {
+      // Kembali ke daftar yang membuka form ini; daftar akan menyegarkan diri.
+      Navigator.pop(context, true);
+    } else if (goToList == true) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const ExperienceListScreen()),
+      );
+    } else {
+      _resetForm();
+    }
   }
 
   InputDecoration _decoration(String label, IconData icon, {String? hint}) {
@@ -239,12 +330,21 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                     ],
                     const SizedBox(height: 24),
                     FilledButton.icon(
-                      onPressed: _save,
+                      onPressed: _isSubmitting ? null : _save,
                       style: FilledButton.styleFrom(
                         backgroundColor: colorScheme.primary,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
-                      icon: const Icon(Icons.save_outlined),
+                      icon: _isSubmitting
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_outlined),
                       label: const Text('Simpan'),
                     ),
                   ],
