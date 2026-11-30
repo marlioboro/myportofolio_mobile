@@ -30,8 +30,8 @@ void main() {
   ) async {
     await tester.pumpWidget(buildTestApp());
 
-    // Tambah Experience dan Tambah Proyek membuka halaman lain, jadi diuji terpisah.
-    for (final name in ['Lihat Experience', 'Logout']) {
+    // Kartu lain membuka halaman baru, jadi diuji terpisah di test masing-masing.
+    for (final name in ['Logout']) {
       await tester.ensureVisible(find.text(name));
       await tester.tap(find.text(name));
       await tester.pump();
